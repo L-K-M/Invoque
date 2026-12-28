@@ -33,6 +33,22 @@ final class CalculatorSourceTests: XCTestCase {
         }
     }
 
+    func testSignInsideRadixLiteralDoesNotOfferAnImmediateConversion() {
+        let source = CalculatorSource()
+        for query in ["0x+FF", "0b+10", "0o-0"] {
+            XCTAssertTrue(source.items(matching: query).isEmpty, query)
+        }
+    }
+
+    func testExplicitExpressionBypassesImmediateBaseConversion() {
+        let source = CalculatorSource()
+        for literal in ["255", "0xFF", "0b1010", "0o17"] {
+            let query = "= " + literal
+            XCTAssertEqual(CalculatorSource.expression(for: query), literal)
+            XCTAssertTrue(source.items(matching: query).isEmpty, query)
+        }
+    }
+
     // MARK: Query recognition
 
     func testMathUnitsFunctionsAndExplicitExpressionsReachNumbat() {
