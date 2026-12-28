@@ -114,7 +114,8 @@ final class CalculatorSource: ItemSource {
         let lowered = trimmed.lowercased()
         for (radix, prefix, _) in conversionBases where lowered.hasPrefix(prefix) {
             let digits = lowered.dropFirst(prefix.count)
-            guard !digits.isEmpty,
+            // UInt64 accepts a leading plus and even negative zero. A prefix must lead into digits.
+            guard let first = digits.first, first.isHexDigit,
                   let value = UInt64(digits, radix: radix) else { return nil }
             return BaseQuery(value: value, inputRadix: radix)
         }
