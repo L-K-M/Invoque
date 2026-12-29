@@ -71,28 +71,30 @@ enum FuzzyMatcher {
     /// Matching is greedy left-to-right in a single pass over the candidate —
     /// a known tradeoff: it can score a scattered early alignment lower than
     /// a tighter run appearing later in the string (fzf refines with a
-    /// backward pass; revisit if ranking feels off). The only allocations
-    /// are lowercased copies of the inputs, so the per-keystroke cost stays
-    /// flat.
+    /// backward pass; revisit if ranking feels off).
     static func score(_ query: String, candidate: String) -> Int? {
         match(query, candidate: candidate)?.score
     }
 
-    /// The `score` result plus the match's ranking `Tier`, classified on the
-    /// same lowercased forms the scorer already builds — no extra
-    /// allocation. `nil` when `query` isn't a subsequence of `candidate`.
+    /// The same case folding is used for scoring and for finding a
+    /// contiguous title match. Keep accents and the fast ASCII path.
+    private static func folded(_ text: String) -> String {
+        if text.utf8.allSatisfy({ $0 < 128 }) { return text.lowercased() }
+        return text.folding(options: .caseInsensitive, locale: nil)
+    }
+
     static func match(_ query: String, candidate: String) -> Match? {
         guard !query.isEmpty, !candidate.isEmpty else { return nil }
 
-        let loweredQueryText = query.lowercased()
-        let loweredCandidateText = candidate.lowercased()
-        let queryChars = Array(loweredQueryText)
-        let loweredCandidate = Array(loweredCandidateText)
+        let foldedQuery = folded(query)
+        let queryChars = Array(foldedQuery)
+        let candidateText = folded(candidate)
+        let foldedCandidate = Array(candidateText)
         let rawQuery = Array(query)
         let rawCandidate = Array(candidate)
-        // `lowercased()` can reshape exotic graphemes; without a 1:1 mapping
-        // the camelCase check below would misalign, so it is skipped then.
-        let shapesMatch = rawCandidate.count == loweredCandidate.count
+        // Expansions such as ß to ss break the one-to-one correspondence
+        // needed to look up camelCase boundaries and exact case bonuses.
+        let shapesMatch = rawCandidate.count == foldedCandidate.count
 
         var total = 0
         var searchFrom = 0
@@ -102,8 +104,8 @@ enum FuzzyMatcher {
         for wanted in queryChars {
             var found: Int?
             var cursor = searchFrom
-            while cursor < loweredCandidate.count {
-                if loweredCandidate[cursor] == wanted {
+            while cursor < foldedCandidate.count {
+                if foldedCandidate[cursor] == wanted {
                     found = cursor
                     break
                 }
@@ -115,12 +117,9 @@ enum FuzzyMatcher {
             if previousMatch == matchAt - 1 {
                 total += Self.consecutiveBonus
             }
-            if Self.isWordStart(matchAt, lowered: loweredCandidate, raw: rawCandidate, shapesMatch: shapesMatch) {
+            if Self.isWordStart(matchAt, folded: foldedCandidate, raw: rawCandidate, shapesMatch: shapesMatch) {
                 total += Self.wordStartBonus
             }
-            // Case bonus needs the same 1:1 grapheme alignment as the
-            // camelCase check: when lowercased() reshaped either side
-            // (e.g. "İ"), raw and lowered indexes no longer correspond.
             if shapesMatch, rawQuery.count == queryChars.count,
                rawQuery[queryIndex] == rawCandidate[matchAt] {
                 total += Self.caseBonus
@@ -132,46 +131,52 @@ enum FuzzyMatcher {
             queryIndex += 1
         }
 
-        let isPrefix = loweredCandidate.count >= queryChars.count
-            && loweredCandidate.prefix(queryChars.count).elementsEqual(queryChars)
-        if isPrefix {
-            total += Self.prefixBonus
-        }
-        total -= loweredCandidate.count / Self.lengthPenaltyDivisor
-
-        // Tier classification rides on the lowered forms: a prefix is also
-        // an infix, so the prefix check runs first. The substring probe must
-        // go through the string, not the greedy alignment above — a leftmost
-        // per-character scan can miss a contiguous hit ("saf" in "sasaf"
-        // aligns at 0,1,4 even though it sits whole at index 2).
+        // The greedy alignment may skip a later contiguous hit.
         let tier: Match.Tier
-        if isPrefix {
-            tier = .prefix
-        } else if loweredCandidateText.range(of: loweredQueryText) != nil {
-            tier = .infix
+        if shapesMatch {
+            if foldedCandidate.starts(with: queryChars) {
+                tier = .prefix
+            } else {
+                tier = candidateText.range(of: foldedQuery) == nil ? .fuzzy : .infix
+            }
+        } else if let range = titleRange(ofFolded: foldedQuery, in: candidate) {
+            // Check the original boundaries for expansions such as ß to ss.
+            tier = range.lowerBound == candidate.startIndex ? .prefix : .infix
         } else {
+            // A single letter cannot be scattered across a word.
+            guard queryChars.count > 1 else { return nil }
             tier = .fuzzy
         }
+        if tier == .prefix { total += Self.prefixBonus }
+        total -= foldedCandidate.count / Self.lengthPenaltyDivisor
         return Match(tier: tier, score: total)
     }
 
-    /// Whether `query` occurs contiguously in `candidate` under the same
-    /// lowercased forms `match` builds — the probe `SearchModel` uses to
-    /// tell a title-visible hit from a hidden-surface one. Kept here so
-    /// the probe can never drift from the matcher's own normalization.
+    /// Return indices into the original title for the row highlight.
+    static func titleRange(of query: String, in title: String) -> Range<String.Index>? {
+        guard !query.isEmpty else { return nil }
+        return titleRange(ofFolded: folded(query), in: title)
+    }
+
+    private static func titleRange(ofFolded query: String, in title: String) -> Range<String.Index>? {
+        title.range(of: query, options: .caseInsensitive)
+    }
+
     static func contains(_ query: String, in candidate: String) -> Bool {
         guard !query.isEmpty else { return false }
-        return candidate.lowercased()
-            .range(of: query.lowercased()) != nil
+        if candidate.utf8.allSatisfy({ $0 < 128 }) {
+            return candidate.lowercased().range(of: folded(query)) != nil
+        }
+        return titleRange(of: query, in: candidate) != nil
     }
 
     // MARK: Helpers
 
     /// Whether `index` opens a word: the first character, anything after a
     /// separator, or a camelCase hump (lowercase followed by uppercase).
-    private static func isWordStart(_ index: Int, lowered: [Character], raw: [Character], shapesMatch: Bool) -> Bool {
+    private static func isWordStart(_ index: Int, folded: [Character], raw: [Character], shapesMatch: Bool) -> Bool {
         guard index > 0 else { return true }
-        if separators.contains(lowered[index - 1]) { return true }
+        if separators.contains(folded[index - 1]) { return true }
         guard shapesMatch else { return false }
         return raw[index - 1].isLowercase && raw[index].isUppercase
     }

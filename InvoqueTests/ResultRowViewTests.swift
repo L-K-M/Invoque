@@ -5,6 +5,15 @@ import XCTest
 /// the render itself needs a GUI session.
 final class ResultRowViewTests: XCTestCase {
 
+    func testHighlightUsesWholeCharactersFromTheOriginalTitle() {
+        let segments = ResultRowView.highlightSegments(of: "SSE", in: "Straße 1")
+        XCTAssertEqual(segments?.before, "Stra")
+        XCTAssertEqual(segments?.matched, "ße")
+        XCTAssertEqual(segments?.after, " 1")
+        XCTAssertNil(ResultRowView.highlightSegments(of: "s", in: "Fuß"))
+        XCTAssertNil(ResultRowView.highlightSegments(of: "Sß", in: "Straße"))
+    }
+
     func testSegmentsAroundPrefixHit() {
         let segments = ResultRowView.highlightSegments(of: "saf", in: "Safari")
         XCTAssertEqual(segments?.before, "")

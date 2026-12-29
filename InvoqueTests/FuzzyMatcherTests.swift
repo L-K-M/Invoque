@@ -94,7 +94,7 @@ final class FuzzyMatcherTests: XCTestCase {
                            tier == .prefix || tier == .infix,
                            "\(query) in \(candidate)")
         }
-        // Nothing beyond lowercasing is folded — "cafe" isn't contiguous
+        // Accents are preserved. "cafe" is not contiguous
         // in "Café Notes" (é ≠ e), so the probe says false while the
         // matcher still finds the scattered fallback (…e in "Notes").
         XCTAssertFalse(FuzzyMatcher.contains("cafe", in: "Café Notes"))
@@ -108,6 +108,24 @@ final class FuzzyMatcherTests: XCTestCase {
     func testCaseInsensitive() {
         XCTAssertNotNil(FuzzyMatcher.score("SAFARI", candidate: "Safari"))
         XCTAssertNotNil(FuzzyMatcher.score("safari", candidate: "SAFARI"))
+    }
+
+    func testCaseVariantsAgreeOnTierAndTitleMatch() {
+        for (query, title, tier) in [
+            ("ΚΌΣΜΟΣ", "κόσμος", FuzzyMatcher.Match.Tier.prefix),
+            ("κόσμος", "Νέος ΚΌΣΜΟΣ", .infix),
+            ("STRASSE", "Straße", .prefix),
+            ("Straße", "Alte Strasse", .infix),
+            ("SSE", "Straße", .infix),
+            ("Sß", "Straße", .fuzzy),
+        ] {
+            XCTAssertEqual(FuzzyMatcher.match(query, candidate: title)?.tier, tier,
+                           "\(query) in \(title)")
+            XCTAssertEqual(FuzzyMatcher.contains(query, in: title), tier != .fuzzy)
+        }
+        XCTAssertNil(FuzzyMatcher.match("s", candidate: "Fuß"))
+        XCTAssertNil(FuzzyMatcher.match("cafe", candidate: "Café"))
+        XCTAssertNil(FuzzyMatcher.match("i", candidate: "İ"))
     }
 
     func testExactCaseScoresAtLeastAsHigh() throws {

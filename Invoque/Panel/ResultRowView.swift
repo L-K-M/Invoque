@@ -146,8 +146,8 @@ struct ResultRowView: View {
     /// guessing at scattered spans).
     static func highlightSegments(of query: String?, in title: String)
         -> (before: String, matched: String, after: String)? {
-        guard let query, !query.isEmpty,
-              let range = title.range(of: query, options: .caseInsensitive)
+        guard let query,
+              let range = FuzzyMatcher.titleRange(of: query, in: title)
         else { return nil }
         return (String(title[..<range.lowerBound]),
                 String(title[range]),
