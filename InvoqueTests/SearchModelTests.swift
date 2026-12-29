@@ -70,6 +70,16 @@ final class SearchModelTests: XCTestCase {
 
     // MARK: Aggregation
 
+    func testVisibleCaseVariantOutranksHiddenExactKeyword() {
+        let source = StubSource()
+        source.stubbedItems = [
+            Self.appItem(id: "keyword", title: "Atlas", matchText: "ΚΌΣΜΟΣ"),
+            Self.appItem(id: "title", title: "κόσμος"),
+        ]
+        let model = makeModel(sources: [source])
+        XCTAssertEqual(model.results(for: "ΚΌΣΜΟΣ").map(\.id), ["title", "keyword"])
+    }
+
     func testEmptyQueryWithNoFrecencyHistoryYieldsNoResults() {
         let source = StubSource()
         source.stubbedItems = [Self.appItem(id: "app:safari", title: "Safari")]
