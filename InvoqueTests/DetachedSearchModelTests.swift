@@ -155,6 +155,21 @@ final class DetachedSearchModelTests: XCTestCase {
         XCTAssertTrue(model.rows.isEmpty)
     }
 
+    func testFolderBlockDropsDescendantsButKeepsSiblingSelection() async {
+        let folder = fileItem("draft")
+        let nested = fileItem("draft/two/three.txt")
+        let sibling = fileItem("drafts/other.txt")
+        let rules = RulesRecorder()
+        let session = await settledSession([folder, nested, sibling])
+        let model = DetachedSearchModel(session: session,
+                                        entryRules: rules.rules,
+                                        iconResolver: nil)
+        model.selection = 2
+        XCTAssertEqual(model.toggleBlock(on: model.rows.first), "Blocked draft")
+        XCTAssertEqual(model.rows.map(\.id), [sibling.id])
+        XCTAssertEqual(model.selectedRow?.id, sibling.id)
+    }
+
     /// Selection wraps at both ends — the same loop the panel's j/k
     /// navigation uses.
     func testSelectionWraps() async {
