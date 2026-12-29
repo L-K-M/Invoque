@@ -78,7 +78,9 @@ jobs:
             CODE_SIGNING_ALLOWED=NO
           APP="$RUNNER_TEMP/NumbatPackaging/Build/Products/Release/Invoque.app"
           HELPER="$APP/Contents/Helpers/invoque-numbat"
-          lipo "$HELPER" -verify_arch arm64 x86_64
+          for arch in arm64 x86_64; do
+            lipo "$HELPER" -verify_arch "$arch"
+          done
           test "$("$HELPER" '2 km -> m')" = '2000 m'
           test -s "$APP/Contents/Resources/Numbat-Licenses.txt"
           test -s "$APP/Contents/Resources/Rust-Licenses.html"
