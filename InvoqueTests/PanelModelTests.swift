@@ -2563,6 +2563,30 @@ final class PanelModelTests: XCTestCase {
         XCTAssertEqual(model.fileRunsStarted, starts)
     }
 
+    func testFileModeFolderBlockReshapesCachedDescendants() async {
+        let rules = RulesStub()
+        let model = makeManagedModel(items: [], rules: rules)
+        withShortFileDebounce()
+        let folder = Self.fileItem("draft")
+        let child = Self.fileItem("draft/\u{301}one.txt")
+        let nested = Self.fileItem("draft/two/three.txt")
+        let sibling = Self.fileItem("drafts/other.txt")
+        model.fileSearcher = { _, _, emit in emit([folder, child, nested, sibling]) }
+        model.query = "find draft"
+        await awaitFileCompletions(model, atLeast: 1)
+        let starts = model.fileRunsStarted
+
+        rules.pinned = [nested.id]
+        rules.blocked = [folder.id]
+        model.entryRulesDidChange()
+        XCTAssertEqual(model.results.map(\.id), [sibling.id])
+
+        rules.blocked = []
+        model.entryRulesDidChange()
+        XCTAssertEqual(model.results.map(\.id), [nested.id, folder.id, child.id, sibling.id])
+        XCTAssertEqual(model.fileRunsStarted, starts)
+    }
+
     /// Pinning a file row moves it to the top of the scan list — the
     /// file-mode twin of the ranked pin band.
     func testFileModePinLeads() async throws {

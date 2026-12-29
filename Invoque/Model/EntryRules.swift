@@ -19,6 +19,23 @@ struct EntryRules {
     var isPinned: (_ id: String) -> Bool = { _ in false }
     var isBlocked: (_ id: String) -> Bool = { _ in false }
 
+    /// Cached hits must obey the same folder exclusions as a fresh walk.
+    /// File ids already contain a standardized path. Inspect the separators
+    /// in UTF-8 so a leading combining mark cannot hide a component boundary.
+    func isFileBlocked(_ id: String) -> Bool {
+        if isBlocked(id) { return true }
+        let root = Item.fileIDPrefix + "/"
+        guard id.utf8.starts(with: root.utf8), id != root else { return false }
+
+        var ancestor = id.utf8[...]
+        while let slash = ancestor.lastIndex(of: UInt8(ascii: "/")) {
+            ancestor = ancestor[..<slash]
+            if ancestor.count == Item.fileIDPrefix.utf8.count { return isBlocked(root) }
+            if isBlocked(String(decoding: ancestor, as: UTF8.self)) { return true }
+        }
+        return false
+    }
+
     /// Toggle and persist; returns the new state. `title` rides along for
     /// the Settings list — bare ids (`app:com.apple.Safari`) read poorly.
     var togglePin: (_ id: String, _ title: String) -> Bool = { _, _ in false }

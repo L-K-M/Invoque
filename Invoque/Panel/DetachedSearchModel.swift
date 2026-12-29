@@ -80,7 +80,7 @@ final class DetachedSearchModel: ObservableObject {
     /// `PanelModel.shapeFileRows`' twin — blocked ids drop, pinned lead,
     /// applied to the session's raw list.
     private func shape(_ rows: [ResultRow]) -> [ResultRow] {
-        let live = rows.filter { !entryRules.isBlocked($0.id) }
+        let live = rows.filter { !entryRules.isFileBlocked($0.id) }
         return live.filter { entryRules.isPinned($0.id) }
             + live.filter { !entryRules.isPinned($0.id) }
     }

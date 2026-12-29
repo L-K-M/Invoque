@@ -872,7 +872,7 @@ final class PanelModel: ObservableObject, @unchecked Sendable {
     /// pinned entries lead — the file-mode twin of `SearchModel`'s pin
     /// band. `stabilizedFileRows` still owns positions on query extension.
     private func shapeFileRows(_ rows: [ResultRow]) -> [ResultRow] {
-        let live = rows.filter { !entryRules.isBlocked($0.id) }
+        let live = rows.filter { !entryRules.isFileBlocked($0.id) }
         return live.filter { entryRules.isPinned($0.id) }
             + live.filter { !entryRules.isPinned($0.id) }
     }
